@@ -260,7 +260,11 @@ export default function Create({
 
         if (
             servicio.categoria === 'RENOVACION' ||
-            servicio.categoria === 'MANTENIMIENTO'
+            servicio.categoria === 'MANTENIMIENTO' ||
+            (
+                servicio.categoria === 'ADMINISTRATIVO' &&
+                servicio.requiere_espacio
+            )
         ) {
             return espacios.filter(
                 (espacio) => espacio.estado === 'ocupado',
@@ -743,14 +747,22 @@ export default function Create({
                                     categoria === 'RENOVACION' ||
                                     categoria === 'MANTENIMIENTO';
 
+                                const esAdministrativoConEspacio =
+                                    categoria === 'ADMINISTRATIVO' &&
+                                    requiereEspacio;
+
+                                const esEspacioOcupado =
+                                    esRenovacionOMantenimiento ||
+                                    esAdministrativoConEspacio;
+
                                 const errorTipoServicio =
                                     errors[
-                                        `detalles.${indice}.tipo_servicio_id` as keyof typeof errors
+                                    `detalles.${indice}.tipo_servicio_id` as keyof typeof errors
                                     ];
 
                                 const errorEspacio =
                                     errors[
-                                        `detalles.${indice}.espacio_id` as keyof typeof errors
+                                    `detalles.${indice}.espacio_id` as keyof typeof errors
                                     ];
 
                                 return (
@@ -962,14 +974,14 @@ export default function Create({
                                                             <p className="text-xs leading-relaxed text-amber-800 dark:text-amber-300">
                                                                 {esAsignacion
                                                                     ? 'No existen espacios disponibles para asignación.'
-                                                                    : esRenovacionOMantenimiento
-                                                                      ? 'No existen espacios ocupados disponibles para este servicio.'
-                                                                      : 'La categoría del servicio no tiene definida una condición de selección de espacios.'}
+                                                                    : esEspacioOcupado
+                                                                        ? 'No existen espacios ocupados disponibles para este servicio.'
+                                                                        : 'La categoría del servicio no tiene definida una condición de selección de espacios.'}
                                                             </p>
                                                         </div>
                                                     )}
 
-                                                    {esRenovacionOMantenimiento && (
+                                                    {esEspacioOcupado && (
                                                         <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
                                                             Solo se mostrarán
                                                             espacios ocupados.
@@ -1039,7 +1051,7 @@ export default function Create({
                                                 <input
                                                     id={`descripcion-${indice}`}
                                                     type="text"
-                                                    maxLength={500}
+                                                    maxLength={255}
                                                     value={detalle.descripcion}
                                                     onChange={(event) =>
                                                         actualizarDetalle(
@@ -1063,26 +1075,26 @@ export default function Create({
                                             {errors[
                                                 `detalles.${indice}.cantidad` as keyof typeof errors
                                             ] && (
-                                                <p className={`md:col-span-2 ${errorClassName}`}>
-                                                    {
-                                                        errors[
+                                                    <p className={`md:col-span-2 ${errorClassName}`}>
+                                                        {
+                                                            errors[
                                                             `detalles.${indice}.cantidad` as keyof typeof errors
-                                                        ]
-                                                    }
-                                                </p>
-                                            )}
+                                                            ]
+                                                        }
+                                                    </p>
+                                                )}
 
                                             {errors[
                                                 `detalles.${indice}.descripcion` as keyof typeof errors
                                             ] && (
-                                                <p className={`md:col-span-2 ${errorClassName}`}>
-                                                    {
-                                                        errors[
+                                                    <p className={`md:col-span-2 ${errorClassName}`}>
+                                                        {
+                                                            errors[
                                                             `detalles.${indice}.descripcion` as keyof typeof errors
-                                                        ]
-                                                    }
-                                                </p>
-                                            )}
+                                                            ]
+                                                        }
+                                                    </p>
+                                                )}
                                         </div>
                                     </article>
                                 );
@@ -1272,10 +1284,10 @@ export default function Create({
                                 {contribuyentes.length === 0
                                     ? 'No puedes registrar la operación porque no hay contribuyentes activos disponibles.'
                                     : servicios.length === 0
-                                      ? 'No puedes registrar la operación porque no existen servicios activos disponibles.'
-                                      : tieneReglasVigenciaPendientes
-                                        ? 'No puedes registrar la operación hasta configurar las reglas de vigencia pendientes.'
-                                        : 'Revisa los datos del formulario antes de continuar.'}
+                                        ? 'No puedes registrar la operación porque no existen servicios activos disponibles.'
+                                        : tieneReglasVigenciaPendientes
+                                            ? 'No puedes registrar la operación hasta configurar las reglas de vigencia pendientes.'
+                                            : 'Revisa los datos del formulario antes de continuar.'}
                             </p>
                         </div>
                     )}

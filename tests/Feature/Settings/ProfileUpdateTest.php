@@ -12,8 +12,12 @@ test('profile page is displayed', function () {
     $response->assertOk();
 });
 
-test('profile information can be updated', function () {
+test('profile information cannot be updated by the user', function () {
     $user = User::factory()->create();
+
+    $nombreOriginal = $user->name;
+    $correoOriginal = $user->email;
+    $verificacionOriginal = $user->email_verified_at;
 
     $response = $this
         ->actingAs($user)
@@ -22,19 +26,20 @@ test('profile information can be updated', function () {
             'email' => 'test@example.com',
         ]);
 
-    $response
-        ->assertSessionHasNoErrors()
-        ->assertRedirect(route('profile.edit'));
+    $response->assertForbidden();
 
     $user->refresh();
 
-    expect($user->name)->toBe('Test User');
-    expect($user->email)->toBe('test@example.com');
-    expect($user->email_verified_at)->toBeNull();
+    expect($user->name)->toBe($nombreOriginal);
+    expect($user->email)->toBe($correoOriginal);
+    expect($user->email_verified_at)->toEqual($verificacionOriginal);
 });
 
-test('email verification status is unchanged when the email address is unchanged', function () {
+test('profile update is forbidden even when the email address is unchanged', function () {
     $user = User::factory()->create();
+
+    $nombreOriginal = $user->name;
+    $verificacionOriginal = $user->email_verified_at;
 
     $response = $this
         ->actingAs($user)
@@ -43,14 +48,15 @@ test('email verification status is unchanged when the email address is unchanged
             'email' => $user->email,
         ]);
 
-    $response
-        ->assertSessionHasNoErrors()
-        ->assertRedirect(route('profile.edit'));
+    $response->assertForbidden();
 
-    expect($user->refresh()->email_verified_at)->not->toBeNull();
+    $user->refresh();
+
+    expect($user->name)->toBe($nombreOriginal);
+    expect($user->email_verified_at)->toEqual($verificacionOriginal);
 });
 
-test('user can delete their account', function () {
+test('user cannot delete their account even with the correct password', function () {
     $user = User::factory()->create();
 
     $response = $this
@@ -59,15 +65,13 @@ test('user can delete their account', function () {
             'password' => 'password',
         ]);
 
-    $response
-        ->assertSessionHasNoErrors()
-        ->assertRedirect(route('home'));
+    $response->assertForbidden();
 
-    $this->assertGuest();
-    expect($user->fresh())->toBeNull();
+    expect($user->fresh())->not->toBeNull();
+    $this->assertAuthenticatedAs($user);
 });
 
-test('correct password must be provided to delete account', function () {
+test('user cannot delete their account with an incorrect password', function () {
     $user = User::factory()->create();
 
     $response = $this
@@ -77,9 +81,8 @@ test('correct password must be provided to delete account', function () {
             'password' => 'wrong-password',
         ]);
 
-    $response
-        ->assertSessionHasErrors('password')
-        ->assertRedirect(route('profile.edit'));
+    $response->assertForbidden();
 
     expect($user->fresh())->not->toBeNull();
+    $this->assertAuthenticatedAs($user);
 });

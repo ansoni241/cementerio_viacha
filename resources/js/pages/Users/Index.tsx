@@ -43,6 +43,7 @@ interface Usuario {
     last_login_at: string | null;
     roles: string[];
     es_developer: boolean;
+    es_administrador: boolean;
 }
 
 interface PaginationLink {
@@ -138,10 +139,9 @@ const fechaHora = (valor: string | null) => {
 function EstadoBadge({ estado }: { estado: string }) {
     return (
         <span
-            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold ${
-                estadoEstilos[estado] ??
+            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold ${estadoEstilos[estado] ??
                 'border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-            }`}
+                }`}
         >
             <span className="h-1.5 w-1.5 rounded-full bg-current" />
             {estadoEtiquetas[estado] ?? estado}
@@ -258,11 +258,10 @@ function Paginacion<T>({ data }: { data: Paginator<T> }) {
                         etiqueta
                     );
 
-                    const clases = `inline-flex h-9 min-w-9 items-center justify-center rounded-lg border px-3 text-sm font-medium transition ${
-                        link.active
-                            ? 'border-emerald-900 bg-emerald-900 text-white dark:border-emerald-700 dark:bg-emerald-700'
-                            : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-emerald-800 dark:hover:bg-emerald-950/40 dark:hover:text-emerald-300'
-                    }`;
+                    const clases = `inline-flex h-9 min-w-9 items-center justify-center rounded-lg border px-3 text-sm font-medium transition ${link.active
+                        ? 'border-emerald-900 bg-emerald-900 text-white dark:border-emerald-700 dark:bg-emerald-700'
+                        : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-emerald-800 dark:hover:bg-emerald-950/40 dark:hover:text-emerald-300'
+                        }`;
 
                     return link.url ? (
                         <Link
@@ -356,6 +355,13 @@ export default function Index({
     const [estado, setEstado] = useState(filtros.estado ?? '');
     const [rol, setRol] = useState(filtros.rol ?? '');
 
+    const cuentaProtegida = (usuario: Usuario): boolean => {
+        return (
+            usuario.es_developer ||
+            (usuario.es_administrador && !permisos.es_developer)
+        );
+    };
+
     const hayFiltros = Boolean(
         filtros.buscar || filtros.estado || filtros.rol,
     );
@@ -398,7 +404,7 @@ export default function Index({
         usuario: Usuario,
         nuevoEstado: 'activo' | 'inactivo' | 'bloqueado',
     ) => {
-        if (usuario.es_developer) return;
+        if (cuentaProtegida(usuario)) return;
 
         let motivo = '';
 
@@ -440,7 +446,7 @@ export default function Index({
     };
 
     const eliminarUsuario = (usuario: Usuario) => {
-        if (usuario.es_developer) return;
+        if (cuentaProtegida(usuario)) return;
 
         if (
             !window.confirm(
@@ -730,11 +736,10 @@ export default function Index({
                                             <td className="px-5 py-4">
                                                 <div className="flex items-center gap-3">
                                                     <div
-                                                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold ${
-                                                            usuario.es_developer
-                                                                ? 'bg-emerald-900 text-white dark:bg-emerald-700'
-                                                                : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                                                        }`}
+                                                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold ${usuario.es_developer
+                                                            ? 'bg-emerald-900 text-white dark:bg-emerald-700'
+                                                            : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                                                            }`}
                                                     >
                                                         {usuario.name
                                                             .charAt(0)
@@ -747,10 +752,19 @@ export default function Index({
                                                                 {usuario.nombre_completo}
                                                             </p>
 
+                                                            {/* Identificación de la cuenta Developer */}
                                                             {usuario.es_developer && (
                                                                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-emerald-900 dark:bg-emerald-950 dark:text-emerald-300">
                                                                     <ShieldCheck className="h-3 w-3" />
                                                                     Protegido
+                                                                </span>
+                                                            )}
+
+                                                            {/* Identificación de la cuenta Administrador */}
+                                                            {usuario.es_administrador && !permisos.es_developer && (
+                                                                <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-indigo-800 dark:border-indigo-900/60 dark:bg-indigo-950/40 dark:text-indigo-300">
+                                                                    <ShieldCheck className="h-3 w-3" />
+                                                                    Cuenta protegida
                                                                 </span>
                                                             )}
                                                         </div>
@@ -788,15 +802,14 @@ export default function Index({
                                                             (nombreRol) => (
                                                                 <span
                                                                     key={nombreRol}
-                                                                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${
-                                                                        nombreRol ===
+                                                                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${nombreRol ===
                                                                         'Developer'
-                                                                            ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300'
-                                                                            : nombreRol ===
-                                                                                'Administrador'
-                                                                              ? 'border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-900/60 dark:bg-indigo-950/40 dark:text-indigo-300'
-                                                                              : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                                                                    }`}
+                                                                        ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300'
+                                                                        : nombreRol ===
+                                                                            'Administrador'
+                                                                            ? 'border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-900/60 dark:bg-indigo-950/40 dark:text-indigo-300'
+                                                                            : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                                                                        }`}
                                                                 >
                                                                     <KeyRound className="h-3 w-3" />
                                                                     {nombreRol}
@@ -834,10 +847,18 @@ export default function Index({
                                             {/* Acciones */}
                                             <td className="px-5 py-4">
                                                 <div className="flex items-center justify-center gap-1.5">
-                                                    {usuario.es_developer ? (
-                                                        <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300">
+                                                    {cuentaProtegida(usuario) ? (
+                                                        <span
+                                                            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold ${usuario.es_developer
+                                                                ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300'
+                                                                : 'border-indigo-200 bg-indigo-50 text-indigo-900 dark:border-indigo-900/60 dark:bg-indigo-950/40 dark:text-indigo-300'
+                                                                }`}
+                                                        >
                                                             <LockKeyhole className="h-3.5 w-3.5" />
-                                                            Cuenta protegida
+
+                                                            {usuario.es_developer
+                                                                ? 'Developer protegido'
+                                                                : 'Administrador protegido'}
                                                         </span>
                                                     ) : (
                                                         <>
@@ -853,51 +874,34 @@ export default function Index({
                                                             )}
 
                                                             {permisos.cambiar_estado &&
-                                                                usuario.estado ===
-                                                                    'activo' && (
+                                                                usuario.estado === 'activo' && (
                                                                     <>
                                                                         <Accion
-                                                                            icon={
-                                                                                LockKeyhole
-                                                                            }
+                                                                            icon={LockKeyhole}
                                                                             titulo="Desactivar cuenta"
                                                                             onClick={() =>
-                                                                                cambiarEstado(
-                                                                                    usuario,
-                                                                                    'inactivo',
-                                                                                )
+                                                                                cambiarEstado(usuario, 'inactivo')
                                                                             }
                                                                         />
 
                                                                         <Accion
-                                                                            icon={
-                                                                                ShieldAlert
-                                                                            }
+                                                                            icon={ShieldAlert}
                                                                             titulo="Bloquear cuenta"
                                                                             variante="danger"
                                                                             onClick={() =>
-                                                                                cambiarEstado(
-                                                                                    usuario,
-                                                                                    'bloqueado',
-                                                                                )
+                                                                                cambiarEstado(usuario, 'bloqueado')
                                                                             }
                                                                         />
                                                                     </>
                                                                 )}
 
                                                             {permisos.cambiar_estado &&
-                                                                usuario.estado !==
-                                                                    'activo' && (
+                                                                usuario.estado !== 'activo' && (
                                                                     <Accion
-                                                                        icon={
-                                                                            UnlockKeyhole
-                                                                        }
+                                                                        icon={UnlockKeyhole}
                                                                         titulo="Activar cuenta"
                                                                         onClick={() =>
-                                                                            cambiarEstado(
-                                                                                usuario,
-                                                                                'activo',
-                                                                            )
+                                                                            cambiarEstado(usuario, 'activo')
                                                                         }
                                                                     />
                                                                 )}
@@ -907,11 +911,7 @@ export default function Index({
                                                                     icon={Trash2}
                                                                     titulo="Eliminar usuario"
                                                                     variante="danger"
-                                                                    onClick={() =>
-                                                                        eliminarUsuario(
-                                                                            usuario,
-                                                                        )
-                                                                    }
+                                                                    onClick={() => eliminarUsuario(usuario)}
                                                                 />
                                                             )}
                                                         </>
@@ -945,7 +945,9 @@ export default function Index({
                         <span className="font-semibold text-slate-700 dark:text-slate-300">
                             Seguridad de cuentas:
                         </span>{' '}
-                        las cuentas inactivas o bloqueadas no pueden acceder al sistema. La cuenta Developer está protegida y sus atributos administrativos no pueden modificarse desde este módulo.
+                        las cuentas inactivas o bloqueadas no pueden acceder al sistema.
+                        Developer es una cuenta protegida y la cuenta Administrador
+                        solamente puede ser administrada por Developer.
                     </p>
                 </div>
             </div>

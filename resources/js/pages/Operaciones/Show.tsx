@@ -81,8 +81,18 @@ type Operacion = {
     } | null;
 };
 
+type SaldoOperacion = {
+    operacion_id: number;
+    numero_operacion: string;
+    importe_total: string;
+    importe_pagado: string;
+    saldo_pendiente: string;
+    estado_pago: 'pendiente' | 'parcial' | 'pagado';
+};
+
 type Props = {
     operacion: Operacion;
+    saldo: SaldoOperacion;
 };
 
 const moneda = (importe: number | string) =>
@@ -131,10 +141,9 @@ const estadoEstilos: Record<string, string> = {
 function EstadoBadge({ estado }: { estado: string }) {
     return (
         <span
-            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold ${
-                estadoEstilos[estado] ??
+            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold ${estadoEstilos[estado] ??
                 'border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-            }`}
+                }`}
         >
             <span className="h-1.5 w-1.5 rounded-full bg-current" />
             {estadoEtiquetas[estado] ?? estado}
@@ -330,18 +339,12 @@ function VigenciaDetalle({ detalle }: { detalle: Detalle }) {
     );
 }
 
-export default function Show({ operacion }: Props) {
-    const total = Number(operacion.importe_total) || 0;
+export default function Show({ operacion, saldo: resumenSaldo, }: Props) {
+    const total = Number(resumenSaldo.importe_total) || 0;
 
-    const pagado = operacion.aplicaciones_pago.reduce(
-        (suma, aplicacion) =>
-            aplicacion.pago?.estado === 'registrado'
-                ? suma + Number(aplicacion.importe_aplicado)
-                : suma,
-        0,
-    );
+    const pagado = Number(resumenSaldo.importe_pagado) || 0;
 
-    const saldo = Math.max(0, total - pagado);
+    const saldoPendiente = Number(resumenSaldo.saldo_pendiente) || 0;
 
     const confirmarOperacion = () => {
         if (
@@ -439,15 +442,15 @@ export default function Show({ operacion }: Props) {
                                 {['borrador', 'pendiente'].includes(
                                     operacion.estado,
                                 ) && (
-                                    <Button
-                                        type="button"
-                                        variant="destructive"
-                                        onClick={anularOperacion}
-                                    >
-                                        <Ban className="mr-2 h-4 w-4" />
-                                        Anular operación
-                                    </Button>
-                                )}
+                                        <Button
+                                            type="button"
+                                            variant="destructive"
+                                            onClick={anularOperacion}
+                                        >
+                                            <Ban className="mr-2 h-4 w-4" />
+                                            Anular operación
+                                        </Button>
+                                    )}
                             </div>
                         </div>
                     </div>
@@ -473,7 +476,7 @@ export default function Show({ operacion }: Props) {
 
                     <TarjetaResumen
                         titulo="Saldo pendiente"
-                        importe={saldo}
+                        importe={saldoPendiente}
                         descripcion="Importe restante por pagar"
                         icon={AlertCircle}
                         variante="amber"
@@ -609,7 +612,7 @@ export default function Show({ operacion }: Props) {
                                             {detalle.tipo_servicio?.nombre &&
                                                 detalle.descripcion &&
                                                 detalle.descripcion !==
-                                                    detalle.tipo_servicio.nombre && (
+                                                detalle.tipo_servicio.nombre && (
                                                     <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                                                         {detalle.descripcion}
                                                     </p>
@@ -702,7 +705,7 @@ export default function Show({ operacion }: Props) {
                 </section>
 
                 {/* Registro de pagos */}
-                {operacion.estado === 'pendiente' && saldo > 0 && (
+                {operacion.estado === 'pendiente' && saldoPendiente > 0 && (
                     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 md:p-6">
                         <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                             <SeccionTitulo
@@ -717,7 +720,7 @@ export default function Show({ operacion }: Props) {
                                 </p>
 
                                 <p className="mt-1 text-lg font-bold text-amber-900 dark:text-amber-200">
-                                    {moneda(saldo)}
+                                    {moneda(saldoPendiente)}
                                 </p>
                             </div>
                         </div>
@@ -725,7 +728,7 @@ export default function Show({ operacion }: Props) {
                         <div className="border-t border-slate-100 pt-5 dark:border-slate-800">
                             <PagoForm
                                 operacionId={operacion.id}
-                                saldoPendiente={saldo}
+                                saldoPendiente={saldoPendiente}
                             />
                         </div>
                     </section>
@@ -788,9 +791,9 @@ export default function Show({ operacion }: Props) {
                                                 <td className="whitespace-nowrap px-5 py-4 text-slate-600 dark:text-slate-400">
                                                     {aplicacion.pago
                                                         ? fecha(
-                                                              aplicacion.pago
-                                                                  .fecha_pago,
-                                                          )
+                                                            aplicacion.pago
+                                                                .fecha_pago,
+                                                        )
                                                         : '—'}
                                                 </td>
 

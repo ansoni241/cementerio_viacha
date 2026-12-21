@@ -65,11 +65,13 @@ class OperacionService
                     TipoServicio::CATEGORIA_MANTENIMIENTO,
                 ];
 
-                $requiereEspacio = in_array(
-                    $categoria,
-                    $categoriasConEspacio,
-                    true
-                );
+                $esAdministrativoConEspacio =
+                    $categoria === TipoServicio::CATEGORIA_ADMINISTRATIVO
+                    && (bool) $servicio->requiere_espacio;
+
+                $requiereEspacio =
+                    in_array($categoria, $categoriasConEspacio, true)
+                    || $esAdministrativoConEspacio;
 
                 if ($requiereEspacio && ! $servicio->requiere_espacio) {
                     throw ValidationException::withMessages([
@@ -131,10 +133,13 @@ class OperacionService
                         }
                     }
 
-                    if (in_array($categoria, [
-                        TipoServicio::CATEGORIA_RENOVACION,
-                        TipoServicio::CATEGORIA_MANTENIMIENTO,
-                    ], true)) {
+                    if (
+                        in_array($categoria, [
+                            TipoServicio::CATEGORIA_RENOVACION,
+                            TipoServicio::CATEGORIA_MANTENIMIENTO,
+                        ], true)
+                        || $esAdministrativoConEspacio
+                    ) {
                         if ($espacio->estado !== 'ocupado') {
                             throw ValidationException::withMessages([
                                 "detalles.{$indice}.espacio_id" =>
@@ -197,6 +202,20 @@ class OperacionService
                     (int) $operacion->contribuyente_id
                 );
 
+                if (
+                    $categoria === TipoServicio::CATEGORIA_RENOVACION
+                    && $espacio
+                    && $vigencia['inicio']
+                    && $vigencia['fin']
+                ) {
+                    $this->validarRenovacionDuplicada(
+                        (int) $espacio->id,
+                        $vigencia['inicio'],
+                        $vigencia['fin'],
+                        $indice
+                    );
+                }
+
                 OperacionDetalle::create([
                     'operacion_id' => $operacion->id,
                     'tipo_servicio_id' => $servicio->id,
@@ -251,10 +270,12 @@ class OperacionService
                 );
             })
             ->whereHas('operacion', function ($query) {
-                $query->whereIn('estado', [
-                    'pendiente',
-                    'pagado',
-                ]);
+                $query
+                    ->whereNull('operacions.deleted_at')
+                    ->whereIn('estado', [
+                        'pendiente',
+                        'pagado',
+                    ]);
             })
             ->with('operacion:id,contribuyente_id,estado,fecha_operacion')
             ->orderByDesc('id')
@@ -264,6 +285,7 @@ class OperacionService
             ? (int) $detalleAsignacion->operacion->contribuyente_id
             : null;
     }
+
 
     /**
      * Obtiene el último vencimiento válido de un espacio
@@ -284,6 +306,7 @@ class OperacionService
             })
             ->whereHas('operacion', function ($query) use ($contribuyenteId) {
                 $query
+                    ->whereNull('operacions.deleted_at')
                     ->where('contribuyente_id', $contribuyenteId)
                     ->whereIn('estado', [
                         'pendiente',
@@ -300,6 +323,79 @@ class OperacionService
 
         return Carbon::parse($detalle->fecha_fin_vigencia)->startOfDay();
     }
+
+    /**
+     * Comprueba si ya existe una renovación que se superponga
+     * con el periodo que se intenta registrar.
+     */
+    private function validarRenovacionDuplicada(
+        int $espacioId,
+        string $fechaInicio,
+        string $fechaFin,
+        int $indice
+    ): void {
+        $renovacionExistente = OperacionDetalle::query()
+            ->where('espacio_id', $espacioId)
+            ->whereNotNull('fecha_inicio_vigencia')
+            ->whereNotNull('fecha_fin_vigencia')
+            ->whereDate('fecha_inicio_vigencia', '<=', $fechaFin)
+            ->whereDate('fecha_fin_vigencia', '>=', $fechaInicio)
+            ->whereHas('tipoServicio', function ($query) {
+                $query->where(
+                    'categoria',
+                    TipoServicio::CATEGORIA_RENOVACION
+                );
+            })
+            ->whereHas('operacion', function ($query) {
+                $query
+                    ->whereNull('operacions.deleted_at')
+                    ->whereIn('operacions.estado', [
+                        'borrador',
+                        'pendiente',
+                        'pagado',
+                    ]);
+            })
+            ->exists();
+
+        if ($renovacionExistente) {
+            throw ValidationException::withMessages([
+                "detalles.{$indice}.espacio_id" =>
+                'Ya existe una renovación registrada para este espacio que se superpone con el periodo solicitado. Revisa las renovaciones anteriores.',
+            ]);
+        }
+    }
+
+
+
+    /**
+     * Comprueba si existe otra asignación válida para un espacio,
+     * excluyendo la operación que se está anulando.
+     */
+    private function existeOtraAsignacionValida(
+        int $espacioId,
+        int $operacionId
+    ): bool {
+        return OperacionDetalle::query()
+            ->where('espacio_id', $espacioId)
+            ->whereHas('tipoServicio', function ($query) {
+                $query->where(
+                    'categoria',
+                    TipoServicio::CATEGORIA_ASIGNACION
+                );
+            })
+            ->whereHas('operacion', function ($query) use ($operacionId) {
+                $query
+                    ->where('operacions.id', '!=', $operacionId)
+                    ->whereNull('operacions.deleted_at')
+                    ->whereIn('operacions.estado', [
+                        'borrador',
+                        'pendiente',
+                        'pagado',
+                    ]);
+            })
+            ->exists();
+    }
+
 
     private function calcularVigencia(
         TipoServicio $servicio,
@@ -458,10 +554,17 @@ class OperacionService
                     continue;
                 }
 
-                if (in_array($categoria, [
-                    TipoServicio::CATEGORIA_RENOVACION,
-                    TipoServicio::CATEGORIA_MANTENIMIENTO,
-                ], true)) {
+                $esAdministrativoConEspacio =
+                    $categoria === TipoServicio::CATEGORIA_ADMINISTRATIVO
+                    && (bool) $detalle->tipoServicio->requiere_espacio;
+
+                if (
+                    in_array($categoria, [
+                        TipoServicio::CATEGORIA_RENOVACION,
+                        TipoServicio::CATEGORIA_MANTENIMIENTO,
+                    ], true)
+                    || $esAdministrativoConEspacio
+                ) {
                     if ($espacio->estado !== 'ocupado') {
                         throw ValidationException::withMessages([
                             'operacion' =>
@@ -497,6 +600,7 @@ class OperacionService
             ]);
         }, 3);
     }
+
 
     public function anular(int $operacionId): Operacion
     {
@@ -546,6 +650,8 @@ class OperacionService
                     ->lockForUpdate()
                     ->first();
 
+                // Si el espacio fue eliminado lógicamente,
+                // no intentamos modificarlo.
                 if (! $espacio) {
                     continue;
                 }
@@ -554,9 +660,16 @@ class OperacionService
                     $operacion->estado === 'borrador'
                     && $espacio->estado === 'reservado'
                 ) {
-                    $espacio->update([
-                        'estado' => 'disponible',
-                    ]);
+                    $existeOtraAsignacion = $this->existeOtraAsignacionValida(
+                        (int) $espacio->id,
+                        (int) $operacion->id
+                    );
+
+                    if (! $existeOtraAsignacion) {
+                        $espacio->update([
+                            'estado' => 'disponible',
+                        ]);
+                    }
 
                     continue;
                 }
@@ -565,14 +678,12 @@ class OperacionService
                     $operacion->estado === 'pendiente'
                     && $espacio->estado === 'ocupado'
                 ) {
-                    $titularId = $this->obtenerTitularEspacio(
-                        (int) $espacio->id
+                    $existeOtraAsignacion = $this->existeOtraAsignacionValida(
+                        (int) $espacio->id,
+                        (int) $operacion->id
                     );
 
-                    if (
-                        $titularId
-                        && (int) $titularId === (int) $operacion->contribuyente_id
-                    ) {
+                    if (! $existeOtraAsignacion) {
                         $espacio->update([
                             'estado' => 'disponible',
                         ]);

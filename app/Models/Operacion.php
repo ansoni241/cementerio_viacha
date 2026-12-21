@@ -35,12 +35,14 @@ class Operacion extends Model
 
     public function contribuyente(): BelongsTo
     {
-        return $this->belongsTo(Contribuyente::class);
+        return $this->belongsTo(Contribuyente::class)
+            ->withTrashed();
     }
 
     public function difunto(): BelongsTo
     {
-        return $this->belongsTo(Difunto::class);
+        return $this->belongsTo(Difunto::class)
+            ->withTrashed();
     }
 
     public function detalles(): HasMany

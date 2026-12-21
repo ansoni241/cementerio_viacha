@@ -146,7 +146,7 @@ class FormularioInstitucionalController extends Controller
         $formularioInstitucional->load([
             'operacion.contribuyente',
             'operacion.detalles.tipoServicio',
-            'operacion.detalles.espacio',
+            'operacion.detalles.espacio.sector',
             'emisor',
         ]);
 

@@ -5,16 +5,21 @@ namespace App\Http\Controllers;
 use App\Models\Espacio;
 use App\Models\FormularioInstitucional;
 use App\Models\Operacion;
+use App\Models\OperacionDetalle;
 use App\Models\Pago;
 use App\Models\PagoAplicacion;
+use App\Services\VigenciaService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class DashboardController extends Controller
 {
-    public function index(Request $request): Response
-    {
+    public function index(
+        Request $request,
+        VigenciaService $vigenciaService
+    ): Response {
         $usuario = $request->user();
 
         $inicioMes = now()->startOfMonth();
@@ -92,7 +97,7 @@ class DashboardController extends Controller
 
         /*
         |--------------------------------------------------------------------------
-        | Recaudaciones y pagos
+        | Pagos y recaudación
         |--------------------------------------------------------------------------
         */
 
@@ -196,6 +201,125 @@ class DashboardController extends Controller
             ];
         }
 
+        /*
+        |--------------------------------------------------------------------------
+        | Alertas de vencimientos
+        |--------------------------------------------------------------------------
+        */
+
+        $vencimientos = null;
+
+        if ($usuario->can('vencimientos.view')) {
+            $diasAviso = 30;
+
+            $hoy = Carbon::today();
+            $fechaLimite = $hoy->copy()->addDays($diasAviso);
+
+            // Estadísticas generales de vigencias.
+            $estadisticasVencimientos = $vigenciaService->estadisticas(
+                $diasAviso
+            );
+
+            // Cinco servicios próximos a vencer.
+            $proximosVencimientos = OperacionDetalle::query()
+                ->with([
+                    'operacion:id,numero_operacion,contribuyente_id',
+                    'operacion.contribuyente:id,nombres,apellidos',
+                    'tipoServicio:id,nombre',
+                    'espacio:id,codigo,sector_id',
+                    'espacio.sector:id,nombre',
+                ])
+                ->whereNotNull('fecha_fin_vigencia')
+                ->whereDate('fecha_fin_vigencia', '>=', $hoy->toDateString())
+                ->whereDate('fecha_fin_vigencia', '<=', $fechaLimite->toDateString())
+                ->whereHas('tipoServicio', function ($query) {
+                    $query->where('genera_vigencia', true);
+                })
+                ->orderBy('fecha_fin_vigencia')
+                ->orderBy('id')
+                ->limit(5)
+                ->get([
+                    'id',
+                    'operacion_id',
+                    'tipo_servicio_id',
+                    'espacio_id',
+                    'descripcion',
+                    'fecha_fin_vigencia',
+                ])
+                ->map(function (OperacionDetalle $detalle) use ($hoy) {
+                    $fechaVencimiento = Carbon::parse(
+                        $detalle->fecha_fin_vigencia
+                    )->startOfDay();
+
+                    $contribuyente = $detalle->operacion?->contribuyente;
+
+                    $nombreTitular = $contribuyente
+                        ? trim(
+                            $contribuyente->nombres . ' ' .
+                            ($contribuyente->apellidos ?? '')
+                        )
+                        : 'Sin titular';
+
+                    $espacio = $detalle->espacio
+                        ? (
+                            ($detalle->espacio->sector?->nombre ?? 'Sector')
+                            . ' / ' .
+                            $detalle->espacio->codigo
+                        )
+                        : 'No aplica';
+
+                    return [
+                        'id' => $detalle->id,
+                        'numero_operacion' => $detalle->operacion?->numero_operacion
+                            ?? 'Sin operación',
+                        'titular' => $nombreTitular,
+                        'servicio' => $detalle->tipoServicio?->nombre
+                            ?? $detalle->descripcion,
+                        'espacio' => $espacio,
+                        'fecha_vencimiento' => $fechaVencimiento->format('d/m/Y'),
+                        'dias_restantes' => (int) $hoy->diffInDays(
+                            $fechaVencimiento,
+                            false
+                        ),
+                    ];
+                })
+                ->values();
+
+            $vencimientos = [
+                'estadisticas' => $estadisticasVencimientos,
+                'dias_aviso' => $diasAviso,
+                'proximos' => $proximosVencimientos,
+            ];
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | Permisos para visualizar los módulos
+        |--------------------------------------------------------------------------
+        */
+
+        $permisosModulos = [
+            'operaciones' => $usuario->can('operaciones.view'),
+            'formularios' => $usuario->can('formularios-institucionales.view'),
+            'contribuyentes' => $usuario->can('contribuyentes.view'),
+            'difuntos' => $usuario->can('difuntos.view'),
+            'espacios' => $usuario->can('espacios.view'),
+            'sectores' => $usuario->can('sectores.view'),
+            'tipoServicios' => $usuario->can('tipo-servicios.view'),
+            'tarifas' => $usuario->can('tarifas.view'),
+            'reglasVigencia' => $usuario->can('reglas-vigencia.view'),
+            'usuarios' => $usuario->can('usuarios.view'),
+            'pagos' => $usuario->can('pagos.view'),
+            'reportes' => $usuario->can('reportes.view'),
+            'vencimientos' => $usuario->can('vencimientos.view'),
+        ];
+
+        /*
+        |--------------------------------------------------------------------------
+        | Respuesta para Inertia
+        |--------------------------------------------------------------------------
+        */
+
         return Inertia::render('dashboard', [
             'periodo' => ucfirst(
                 now()->locale('es')->translatedFormat('F Y')
@@ -209,6 +333,8 @@ class DashboardController extends Controller
             'pagos' => $pagos,
             'espacios' => $espacios,
             'formularios' => $formularios,
+            'vencimientos' => $vencimientos,
+            'permisosModulos' => $permisosModulos,
         ]);
     }
 }

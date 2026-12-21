@@ -63,6 +63,9 @@ class RoleController extends Controller
     {
         $this->authorizePermission('roles.create');
 
+        // Normalizar antes de ejecutar la validación de unicidad.
+        $this->normalizeRoleName($request);
+
         $validated = $request->validate([
             'name' => [
                 'required',
@@ -95,9 +98,12 @@ class RoleController extends Controller
 
             'permissions.*.distinct' =>
                 'No puedes seleccionar permisos duplicados.',
+
+            'permissions.*.exists' =>
+                'Uno de los permisos seleccionados no existe.',
         ]);
 
-        $nombre = trim($validated['name']);
+        $nombre = $validated['name'];
 
         $this->preventReservedRoleName($nombre);
 
@@ -124,9 +130,7 @@ class RoleController extends Controller
             ]);
 
             if (array_key_exists('permissions', $validated)) {
-                $role->syncPermissions(
-                    $validated['permissions']
-                );
+                $role->syncPermissions($validated['permissions']);
             }
         });
 
@@ -180,6 +184,9 @@ class RoleController extends Controller
         $this->ensureWebRole($role);
 
         $this->preventDeveloperModification($role);
+
+        // Normalizar antes de validar el nombre y su unicidad.
+        $this->normalizeRoleName($request);
 
         $isAdministrator = $role->name === 'Administrador';
 
@@ -243,6 +250,9 @@ class RoleController extends Controller
 
             'permissions.*.distinct' =>
                 'No puedes seleccionar permisos duplicados.',
+
+            'permissions.*.exists' =>
+                'Uno de los permisos seleccionados no existe.',
         ]);
 
         /*
@@ -255,7 +265,7 @@ class RoleController extends Controller
             ! $isAdministrator &&
             array_key_exists('name', $validated)
         ) {
-            $nombre = trim((string) $validated['name']);
+            $nombre = $validated['name'];
 
             $this->preventReservedRoleName($nombre);
 
@@ -296,9 +306,7 @@ class RoleController extends Controller
             }
 
             if (array_key_exists('permissions', $validated)) {
-                $role->syncPermissions(
-                    $validated['permissions']
-                );
+                $role->syncPermissions($validated['permissions']);
             }
         });
 
@@ -354,6 +362,20 @@ class RoleController extends Controller
                 'id',
                 'name',
             ]);
+    }
+
+    /**
+     * Normalizar el nombre recibido.
+     */
+    private function normalizeRoleName(Request $request): void
+    {
+        $name = $request->input('name');
+
+        if (is_string($name)) {
+            $request->merge([
+                'name' => trim($name),
+            ]);
+        }
     }
 
     /**

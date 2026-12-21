@@ -16,10 +16,6 @@ class PagoService
     public function registrar(array $datos, int $usuarioId): Pago
     {
         return DB::transaction(function () use ($datos, $usuarioId) {
-            /*
-             * Bloquear la operación para impedir que dos usuarios
-             * registren simultáneamente pagos sobre el mismo saldo.
-             */
             $operacion = Operacion::query()
                 ->whereKey($datos['operacion_id'])
                 ->lockForUpdate()
@@ -31,22 +27,12 @@ class PagoService
                 ]);
             }
 
-            if (! in_array($operacion->estado, ['pendiente'], true)) {
+            if ($operacion->estado !== 'pendiente') {
                 throw ValidationException::withMessages([
                     'operacion_id' => 'Solo se pueden registrar pagos en operaciones confirmadas y pendientes de pago.',
                 ]);
             }
 
-            if ($operacion->trashed()) {
-                throw ValidationException::withMessages([
-                    'operacion_id' => 'No se puede registrar un pago para una operación eliminada.',
-                ]);
-            }
-
-            /*
-             * Trabajar en centavos para evitar errores de precisión
-             * al comparar importes monetarios.
-             */
             $importeTotal = (int) round(
                 (float) $operacion->importe_total * 100
             );
@@ -114,7 +100,6 @@ class PagoService
                 ),
             ]);
 
-
             $importePagado += $importeNuevo;
 
             $operacion->update([
@@ -125,6 +110,138 @@ class PagoService
 
             return $pago->load([
                 'aplicacionesPago.operacion.contribuyente',
+            ]);
+        }, 3);
+    }
+
+    /**
+     * Anular un pago conservando su historial.
+     */
+    public function anular(
+        int $pagoId,
+        string $motivo,
+        int $usuarioId
+    ): Pago {
+        $motivo = trim($motivo);
+
+        if ($motivo === '') {
+            throw ValidationException::withMessages([
+                'motivo_anulacion' => 'Debes indicar el motivo de la anulación.',
+            ]);
+        }
+
+        if (mb_strlen($motivo) > 1000) {
+            throw ValidationException::withMessages([
+                'motivo_anulacion' => 'El motivo no puede superar los 1000 caracteres.',
+            ]);
+        }
+
+        return DB::transaction(function () use (
+            $pagoId,
+            $motivo,
+            $usuarioId
+        ) {
+            /*
+             * Bloquear el pago para impedir anulaciones simultáneas.
+             */
+            $pago = Pago::query()
+                ->whereKey($pagoId)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $pago) {
+                throw ValidationException::withMessages([
+                    'pago' => 'El pago seleccionado no existe.',
+                ]);
+            }
+
+            if ($pago->estado !== 'registrado') {
+                throw ValidationException::withMessages([
+                    'pago' => 'Solo se pueden anular pagos que estén registrados.',
+                ]);
+            }
+
+            /*
+             * Obtener las operaciones relacionadas con el pago.
+             */
+            $aplicaciones = PagoAplicacion::query()
+                ->where('pago_id', $pago->id)
+                ->orderBy('operacion_id')
+                ->get();
+
+            if ($aplicaciones->isEmpty()) {
+                throw ValidationException::withMessages([
+                    'pago' => 'No se encontraron operaciones relacionadas con este pago.',
+                ]);
+            }
+
+            $operacionIds = $aplicaciones
+                ->pluck('operacion_id')
+                ->unique()
+                ->sort()
+                ->values();
+
+            /*
+             * Bloquear las operaciones en orden para evitar
+             * inconsistencias con otros registros de pagos.
+             */
+            $operaciones = Operacion::withTrashed()
+                ->whereIn('id', $operacionIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            /*
+             * Registrar la anulación sin eliminar el pago.
+             */
+            $pago->update([
+                'estado' => 'anulado',
+                'motivo_anulacion' => $motivo,
+                'anulado_at' => now(),
+                'anulado_por' => $usuarioId,
+            ]);
+
+            /*
+             * Recalcular el importe pagado y el saldo
+             * de cada operación relacionada.
+             */
+            foreach ($operacionIds as $operacionId) {
+                $operacion = $operaciones->get($operacionId);
+
+                if (! $operacion || $operacion->trashed()) {
+                    continue;
+                }
+
+                // No modificar operaciones anuladas.
+                if ($operacion->estado === 'anulado') {
+                    continue;
+                }
+
+                $importeTotal = (int) round(
+                    (float) $operacion->importe_total * 100
+                );
+
+                $importePagado = (int) round(
+                    (float) PagoAplicacion::query()
+                        ->where('operacion_id', $operacion->id)
+                        ->whereHas('pago', function ($query) {
+                            $query->where('estado', 'registrado');
+                        })
+                        ->sum('importe_aplicado') * 100
+                );
+
+                $operacion->update([
+                    'estado' => $importePagado >= $importeTotal
+                        ? 'pagado'
+                        : 'pendiente',
+                ]);
+            }
+
+            return $pago->fresh()->load([
+                'aplicacionesPago.operacion.contribuyente',
+                'usuarioRegistro',
+                'usuarioAnulacion',
             ]);
         }, 3);
     }

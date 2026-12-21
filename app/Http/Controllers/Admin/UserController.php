@@ -4,10 +4,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use Illuminate\Auth\Events\Registered;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
@@ -88,6 +88,7 @@ class UserController extends Controller
                     'last_login_at' => $usuario->last_login_at?->format('Y-m-d H:i:s'),
                     'roles' => $usuario->roles->pluck('name')->values(),
                     'es_developer' => $usuario->hasRole('Developer'),
+                    'es_administrador' => $usuario->hasRole('Administrador'),
                 ];
             });
 
@@ -128,6 +129,7 @@ class UserController extends Controller
     public function create(Request $request): Response
     {
         $this->authorizePermission($request, 'usuarios.create');
+        $this->authorizePermission($request, 'permisos.assign');
 
         return Inertia::render('Users/Create', [
             'roles' => $this->obtenerRolesDisponibles($request),
@@ -182,6 +184,9 @@ class UserController extends Controller
             return $usuario;
         });
 
+        // Enviar automáticamente el correo de verificación.
+        event(new Registered($usuario));
+
         return redirect()
             ->route('usuarios.index')
             ->with('success', "El usuario {$usuario->name} fue creado correctamente.");
@@ -195,6 +200,7 @@ class UserController extends Controller
         $this->authorizePermission($request, 'usuarios.edit');
 
         $this->protegerDeveloper($usuario);
+        $this->protegerCuentaAdministrador($request, $usuario);
 
         $rolActual = $usuario->roles()->first();
 
@@ -231,6 +237,7 @@ class UserController extends Controller
         $this->authorizePermission($request, 'usuarios.edit');
 
         $this->protegerDeveloper($usuario);
+        $this->protegerCuentaAdministrador($request, $usuario);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -266,7 +273,10 @@ class UserController extends Controller
                 ! $this->esDeveloper($request)
                 && in_array($rolActual?->name, ['Administrador', 'Developer'], true)
             ) {
-                abort(403, 'No tienes autorización para modificar esta asignación de rol.');
+                abort(
+                    403,
+                    'No tienes autorización para modificar esta asignación de rol.'
+                );
             }
         }
 
@@ -301,6 +311,7 @@ class UserController extends Controller
         $this->authorizePermission($request, 'usuarios.status');
 
         $this->protegerDeveloper($usuario);
+        $this->protegerCuentaAdministrador($request, $usuario);
 
         if ($usuario->id === $request->user()->id) {
             return back()->withErrors([
@@ -357,6 +368,7 @@ class UserController extends Controller
         $this->authorizePermission($request, 'usuarios.delete');
 
         $this->protegerDeveloper($usuario);
+        $this->protegerCuentaAdministrador($request, $usuario);
 
         if ($usuario->id === $request->user()->id) {
             return back()->withErrors([
@@ -390,15 +402,35 @@ class UserController extends Controller
     ) {
         $esDeveloper = $this->esDeveloper($request);
 
+        $puedeAsignarRoles = $esDeveloper
+            || $request->user()?->can('permisos.assign');
+
         return Role::query()
             ->where('guard_name', 'web')
-            ->when(
-                ! $esDeveloper,
-                fn($query) => $query->whereNotIn('name', [
-                    'Developer',
-                    'Administrador',
-                ])
-            )
+
+            // Developer nunca debe aparecer como opción de asignación.
+            ->where('name', '!=', 'Developer')
+
+            // Administrador solamente puede asignarlo Developer.
+            ->when(! $esDeveloper, function ($query) use ($rolActualId) {
+                $query->where(function ($subquery) use ($rolActualId) {
+                    $subquery->where('name', '!=', 'Administrador');
+
+                    if ($rolActualId !== null) {
+                        $subquery->orWhere('id', $rolActualId);
+                    }
+                });
+            })
+
+            // Sin permisos de asignación, solamente mostrar el rol actual.
+            ->when(! $puedeAsignarRoles, function ($query) use ($rolActualId) {
+                if ($rolActualId !== null) {
+                    $query->where('id', $rolActualId);
+                } else {
+                    $query->whereRaw('1 = 0');
+                }
+            })
+
             ->orderBy('name')
             ->get(['id', 'name']);
     }
@@ -408,12 +440,27 @@ class UserController extends Controller
      */
     private function validarAsignacionRol(Request $request, string $rol): void
     {
+        $puedeAsignarRoles = $this->esDeveloper($request)
+            || $request->user()?->can('permisos.assign');
+
+        abort_unless(
+            $puedeAsignarRoles,
+            403,
+            'No tienes autorización para asignar roles a usuarios.'
+        );
+
         if ($rol === 'Developer') {
-            abort(403, 'El rol Developer es exclusivo de la cuenta protegida del sistema.');
+            abort(
+                403,
+                'El rol Developer es exclusivo de la cuenta protegida del sistema.'
+            );
         }
 
         if ($rol === 'Administrador' && ! $this->esDeveloper($request)) {
-            abort(403, 'Solamente Developer puede asignar el rol Administrador.');
+            abort(
+                403,
+                'Solamente Developer puede asignar el rol Administrador.'
+            );
         }
     }
 
@@ -423,7 +470,31 @@ class UserController extends Controller
     private function protegerDeveloper(User $usuario): void
     {
         if ($usuario->hasRole('Developer')) {
-            abort(403, 'La cuenta Developer está protegida y no puede modificarse.');
+            abort(
+                403,
+                'La cuenta Developer está protegida y no puede modificarse.'
+            );
+        }
+    }
+
+    /**
+     * Proteger la cuenta que tiene asignado el rol Administrador.
+     *
+     * Solamente Developer puede modificarla, bloquearla,
+     * desactivarla o eliminarla.
+     */
+    private function protegerCuentaAdministrador(
+        Request $request,
+        User $usuario
+    ): void {
+        if (
+            $usuario->hasRole('Administrador') &&
+            ! $this->esDeveloper($request)
+        ) {
+            abort(
+                403,
+                'La cuenta Administrador está protegida. Solamente Developer puede administrarla.'
+            );
         }
     }
 

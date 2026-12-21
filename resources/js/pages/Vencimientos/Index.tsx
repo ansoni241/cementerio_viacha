@@ -82,9 +82,19 @@ type Filtros = {
     dias: number;
 };
 
+type Estadisticas = {
+    total: number;
+    vencidas: number;
+    proximas: number;
+    vigentes: number;
+};
+
 type Props = {
     vencimientos: Paginacion;
+
     filtros?: Filtros | null;
+
+    estadisticas: Estadisticas;
 };
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -208,11 +218,10 @@ function DiasRestantes({
     return (
         <div>
             <p
-                className={`font-semibold tabular-nums ${
-                    estado === 'proxima'
+                className={`font-semibold tabular-nums ${estado === 'proxima'
                         ? 'text-amber-700 dark:text-amber-400'
                         : 'text-slate-700 dark:text-slate-200'
-                }`}
+                    }`}
             >
                 {dias} {dias === 1 ? 'día' : 'días'}
             </p>
@@ -223,7 +232,7 @@ function DiasRestantes({
     );
 }
 
-export default function Index({ vencimientos, filtros }: Props) {
+export default function Index({ vencimientos, filtros, estadisticas, }: Props) {
     const buscarInicial = filtros?.buscar ?? '';
     const estadoInicial = filtros?.estado ?? '';
     const diasInicial = String(filtros?.dias ?? 30);
@@ -280,28 +289,36 @@ export default function Index({ vencimientos, filtros }: Props) {
 
     const indicadores = [
         {
-            titulo: 'Registros encontrados',
-            valor: vencimientos.total,
-            descripcion: 'Resultados según los filtros aplicados',
+            titulo: 'Total de vigencias',
+            valor: estadisticas.total,
+            descripcion: 'Registros con vigencia identificada',
             icono: FileClock,
             color: 'text-emerald-800 dark:text-emerald-300',
             fondo: 'bg-emerald-50 dark:bg-emerald-950',
         },
         {
-            titulo: 'Página actual',
-            valor: `${vencimientos.current_page} / ${vencimientos.last_page}`,
-            descripcion: 'Paginación de resultados',
-            icono: CalendarDays,
-            color: 'text-blue-700 dark:text-blue-300',
-            fondo: 'bg-blue-50 dark:bg-blue-950',
+            titulo: 'Vigencias vencidas',
+            valor: estadisticas.vencidas,
+            descripcion: 'Servicios que ya superaron su vencimiento',
+            icono: XCircle,
+            color: 'text-red-700 dark:text-red-300',
+            fondo: 'bg-red-50 dark:bg-red-950',
         },
         {
-            titulo: 'Aviso anticipado',
-            valor: `${filtros?.dias ?? 30} días`,
-            descripcion: 'Período para identificar próximos vencimientos',
+            titulo: 'Próximas a vencer',
+            valor: estadisticas.proximas,
+            descripcion: `Vencen dentro de los próximos ${filtros?.dias ?? 30} días`,
             icono: AlarmClock,
             color: 'text-amber-700 dark:text-amber-300',
             fondo: 'bg-amber-50 dark:bg-amber-950',
+        },
+        {
+            titulo: 'Vigencias vigentes',
+            valor: estadisticas.vigentes,
+            descripcion: 'Superan el período de aviso seleccionado',
+            icono: BadgeCheck,
+            color: 'text-emerald-800 dark:text-emerald-300',
+            fondo: 'bg-emerald-50 dark:bg-emerald-950',
         },
     ];
 
@@ -338,7 +355,7 @@ export default function Index({ vencimientos, filtros }: Props) {
                 </div>
 
                 {/* Estadísticas */}
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                     {indicadores.map((item) => {
                         const Icono = item.icono;
 
@@ -761,13 +778,12 @@ export default function Index({ vencimientos, filtros }: Props) {
                                         etiqueta
                                     );
 
-                                    const className = `inline-flex h-8 min-w-8 items-center justify-center rounded-lg border px-2.5 text-xs font-semibold transition ${
-                                        link.active
+                                    const className = `inline-flex h-8 min-w-8 items-center justify-center rounded-lg border px-2.5 text-xs font-semibold transition ${link.active
                                             ? 'border-emerald-900 bg-emerald-900 text-white dark:border-emerald-700 dark:bg-emerald-700'
                                             : link.url
-                                              ? 'border-slate-200 bg-white text-slate-600 hover:border-emerald-300 hover:bg-emerald-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-emerald-800 dark:hover:bg-emerald-950'
-                                              : 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-300 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-600'
-                                    }`;
+                                                ? 'border-slate-200 bg-white text-slate-600 hover:border-emerald-300 hover:bg-emerald-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-emerald-800 dark:hover:bg-emerald-950'
+                                                : 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-300 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-600'
+                                        }`;
 
                                     return link.url ? (
                                         <Link

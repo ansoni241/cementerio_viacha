@@ -189,16 +189,16 @@ const navigationGroups: NavigationGroup[] = [
                     'operaciones.cancel',
                 ],
             },
-            // {
-            //     title: 'Pagos',
-            //     href: '/pagos',
-            //     icon: Wallet,
-            //     permissions: [
-            //         'pagos.view',
-            //         'pagos.create',
-            //         'pagos.receipt',
-            //     ],
-            // },
+            {
+                title: 'Pagos',
+                href: '/pagos',
+                icon: Wallet,
+                permissions: [
+                    'pagos.view',
+                    'pagos.create',
+                    'pagos.receipt',
+                ],
+            },
             {
                 title: 'Formularios institucionales',
                 href: '/formularios-institucionales',

@@ -32,6 +32,7 @@ interface SharedProps {
     auth?: {
         permissions?: string[];
     };
+    [key: string]: unknown;
 }
 
 interface FormData {

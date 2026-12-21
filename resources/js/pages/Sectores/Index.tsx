@@ -61,6 +61,7 @@ interface PageProps {
         permissions?: string[];
         roles?: string[];
     };
+    [key: string]: unknown;
 }
 
 const breadcrumbs: BreadcrumbItem[] = [

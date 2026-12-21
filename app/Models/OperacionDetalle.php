@@ -37,16 +37,19 @@ class OperacionDetalle extends Model
 
     public function operacion(): BelongsTo
     {
-        return $this->belongsTo(Operacion::class);
+        return $this->belongsTo(Operacion::class, 'operacion_id')
+            ->withTrashed();
     }
 
     public function tipoServicio(): BelongsTo
     {
-        return $this->belongsTo(TipoServicio::class, 'tipo_servicio_id');
+        return $this->belongsTo(TipoServicio::class, 'tipo_servicio_id')
+            ->withTrashed();
     }
 
     public function espacio(): BelongsTo
     {
-        return $this->belongsTo(Espacio::class, 'espacio_id');
+        return $this->belongsTo(Espacio::class, 'espacio_id')
+            ->withTrashed();
     }
 }

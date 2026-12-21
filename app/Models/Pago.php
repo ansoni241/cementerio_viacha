@@ -22,6 +22,9 @@ class Pago extends Model
         'estado',
         'observaciones',
         'registrado_por',
+        'motivo_anulacion',
+        'anulado_at',
+        'anulado_por',
     ];
 
     protected function casts(): array
@@ -29,21 +32,21 @@ class Pago extends Model
         return [
             'fecha_pago' => 'datetime',
             'importe' => 'decimal:2',
+            'anulado_at' => 'datetime',
         ];
     }
 
-    public function aplicaciones(): HasMany
+    public function aplicacionesPago(): HasMany
     {
-        return $this->hasMany(PagoAplicacion::class);
+        return $this->hasMany(PagoAplicacion::class, 'pago_id');
     }
 
     public function usuarioRegistro(): BelongsTo
     {
         return $this->belongsTo(User::class, 'registrado_por');
     }
-
-    public function aplicacionesPago()
+    public function usuarioAnulacion(): BelongsTo
     {
-        return $this->hasMany(PagoAplicacion::class);
+        return $this->belongsTo(User::class, 'anulado_por');
     }
 }

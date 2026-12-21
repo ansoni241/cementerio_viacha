@@ -107,6 +107,10 @@ class DeveloperSeeder extends Seeder
                 'pagos.view',
                 'pagos.create',
                 'pagos.receipt',
+                'pagos.cancel',
+
+                // Reportes
+                'reportes.view',
 
                 // Vencimientos
                 'vencimientos.view',

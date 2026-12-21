@@ -29,6 +29,7 @@ class PagoAplicacion extends Model
 
     public function operacion(): BelongsTo
     {
-        return $this->belongsTo(Operacion::class);
+        return $this->belongsTo(Operacion::class, 'operacion_id')
+            ->withTrashed();
     }
 }

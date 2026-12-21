@@ -19,13 +19,15 @@ class StoreOperacionRequest extends FormRequest
                 'required',
                 'integer',
                 Rule::exists('contribuyentes', 'id')
-                    ->where('activo', true),
+                    ->where('activo', true)
+                    ->whereNull('deleted_at'),
             ],
 
             'difunto_id' => [
                 'nullable',
                 'integer',
-                'exists:difuntos,id',
+                Rule::exists('difuntos', 'id')
+                    ->whereNull('deleted_at'),
             ],
 
             'fecha_operacion' => [
@@ -48,19 +50,22 @@ class StoreOperacionRequest extends FormRequest
             'detalles.*.tipo_servicio_id' => [
                 'required',
                 'integer',
-                'exists:tipo_servicios,id',
+                Rule::exists('tipo_servicios', 'id')
+                    ->where('activo', true)
+                    ->whereNull('deleted_at'),
             ],
 
             'detalles.*.espacio_id' => [
                 'nullable',
                 'integer',
-                'exists:espacios,id',
+                Rule::exists('espacios', 'id')
+                    ->whereNull('deleted_at'),
             ],
 
             'detalles.*.descripcion' => [
                 'nullable',
                 'string',
-                'max:500',
+                'max:255',
             ],
 
             'detalles.*.cantidad' => [
@@ -79,7 +84,10 @@ class StoreOperacionRequest extends FormRequest
                 'Debe seleccionar un contribuyente.',
 
             'contribuyente_id.exists' =>
-                'El contribuyente seleccionado no existe o está inactivo.',
+                'El contribuyente seleccionado no existe, está inactivo o fue eliminado.',
+
+            'difunto_id.exists' =>
+                'El difunto seleccionado no existe o fue eliminado.',
 
             'fecha_operacion.required' =>
                 'Debe indicar la fecha de la operación.',
@@ -91,7 +99,13 @@ class StoreOperacionRequest extends FormRequest
                 'Debe agregar al menos un servicio.',
 
             'detalles.*.tipo_servicio_id.exists' =>
-                'Uno de los servicios seleccionados no existe.',
+                'Uno de los servicios seleccionados no existe, está inactivo o fue eliminado.',
+
+            'detalles.*.espacio_id.exists' =>
+                'Uno de los espacios seleccionados no existe o fue eliminado.',
+
+            'detalles.*.descripcion.max' =>
+                'La descripción adicional no puede superar los 255 caracteres.',
 
             'detalles.*.cantidad.min' =>
                 'La cantidad debe ser mayor que cero.',

@@ -5,15 +5,16 @@ namespace App\Services;
 use App\Models\OperacionDetalle;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 
 class VigenciaService
 {
-    public function listar(array $filtros = []): LengthAwarePaginator
+    /**
+     * Consulta base de detalles que generan vigencia.
+     */
+    private function consultaBase(): Builder
     {
-        $hoy = Carbon::today();
-        $diasAviso = max(1, min(365, (int) ($filtros['dias'] ?? 30)));
-
-        $consulta = OperacionDetalle::query()
+        return OperacionDetalle::query()
             ->with([
                 'operacion.contribuyente',
                 'tipoServicio',
@@ -23,36 +24,82 @@ class VigenciaService
             ->whereHas('tipoServicio', function ($query) {
                 $query->where('genera_vigencia', true);
             });
+    }
+
+    /**
+     * Listar vigencias con filtros.
+     */
+    public function listar(array $filtros = []): LengthAwarePaginator
+    {
+        $hoy = Carbon::today();
+
+        $diasAviso = max(
+            1,
+            min(365, (int) ($filtros['dias'] ?? 30))
+        );
+
+        $consulta = $this->consultaBase();
+
+        /*
+        |--------------------------------------------------------------------------
+        | Búsqueda
+        |--------------------------------------------------------------------------
+        */
 
         if (! empty($filtros['buscar'])) {
-            $buscar = trim($filtros['buscar']);
+            $termino = '%' . trim($filtros['buscar']) . '%';
 
-            $consulta->where(function ($query) use ($buscar) {
-                $query->where('descripcion', 'like', "%{$buscar}%")
-                    ->orWhereHas('operacion', function ($operacion) use ($buscar) {
-                        $operacion->where(
-                            'numero_operacion',
-                            'like',
-                            "%{$buscar}%"
-                        )->orWhereHas('contribuyente', function ($persona) use ($buscar) {
-                            $persona->where('nombres', 'like', "%{$buscar}%")
-                                ->orWhere('apellidos', 'like', "%{$buscar}%")
-                                ->orWhere('numero_documento', 'like', "%{$buscar}%");
-                        });
-                    });
+            $consulta->where(function ($query) use ($termino) {
+                $query->where('descripcion', 'like', $termino);
+
+                $query->orWhereHas(
+                    'operacion',
+                    function ($operacion) use ($termino) {
+                        $operacion
+                            ->where('numero_operacion', 'like', $termino)
+                            ->orWhereHas(
+                                'contribuyente',
+                                function ($persona) use ($termino) {
+                                    $persona
+                                        ->where('nombres', 'like', $termino)
+                                        ->orWhere('apellidos', 'like', $termino)
+                                        ->orWhere('numero_documento', 'like', $termino);
+                                }
+                            );
+                    }
+                );
+
+                $query->orWhereHas(
+                    'tipoServicio',
+                    function ($servicio) use ($termino) {
+                        $servicio
+                            ->where('nombre', 'like', $termino)
+                            ->orWhere('codigo', 'like', $termino)
+                            ->orWhere('categoria', 'like', $termino);
+                    }
+                );
             });
         }
 
-        if (($filtros['estado'] ?? '') === 'vencida') {
+        /*
+        |--------------------------------------------------------------------------
+        | Filtro por estado
+        |--------------------------------------------------------------------------
+        */
+
+        $estado = $filtros['estado'] ?? '';
+
+        if ($estado === 'vencida') {
             $consulta->whereDate('fecha_fin_vigencia', '<', $hoy);
-        } elseif (($filtros['estado'] ?? '') === 'proxima') {
-            $consulta->whereDate('fecha_fin_vigencia', '>=', $hoy)
+        } elseif ($estado === 'proxima') {
+            $consulta
+                ->whereDate('fecha_fin_vigencia', '>=', $hoy)
                 ->whereDate(
                     'fecha_fin_vigencia',
                     '<=',
                     $hoy->copy()->addDays($diasAviso)
                 );
-        } elseif (($filtros['estado'] ?? '') === 'vigente') {
+        } elseif ($estado === 'vigente') {
             $consulta->whereDate(
                 'fecha_fin_vigencia',
                 '>',
@@ -62,21 +109,72 @@ class VigenciaService
 
         return $consulta
             ->orderBy('fecha_fin_vigencia')
+            ->orderBy('id')
             ->paginate(15)
             ->withQueryString();
     }
 
-    public function estado(OperacionDetalle $detalle, ?Carbon $hoy = null, int $diasAviso = 30): string
+    /**
+     * Obtener estadísticas generales de las vigencias.
+     *
+     * No aplica los filtros de búsqueda ni de estado del listado.
+     * El período de aviso sí determina la clasificación.
+     */
+    public function estadisticas(int $diasAviso = 30): array
     {
+        $diasAviso = max(1, min(365, $diasAviso));
+
+        $hoy = Carbon::today();
+        $fechaLimite = $hoy->copy()->addDays($diasAviso);
+
+        $consulta = $this->consultaBase();
+
+        $total = (clone $consulta)->count();
+
+        $vencidas = (clone $consulta)
+            ->whereDate('fecha_fin_vigencia', '<', $hoy)
+            ->count();
+
+        $proximas = (clone $consulta)
+            ->whereDate('fecha_fin_vigencia', '>=', $hoy)
+            ->whereDate('fecha_fin_vigencia', '<=', $fechaLimite)
+            ->count();
+
+        $vigentes = (clone $consulta)
+            ->whereDate('fecha_fin_vigencia', '>', $fechaLimite)
+            ->count();
+
+        return [
+            'total' => $total,
+            'vencidas' => $vencidas,
+            'proximas' => $proximas,
+            'vigentes' => $vigentes,
+        ];
+    }
+
+    /**
+     * Determinar el estado de una vigencia individual.
+     */
+    public function estado(
+        OperacionDetalle $detalle,
+        ?Carbon $hoy = null,
+        int $diasAviso = 30
+    ): string {
         $hoy ??= Carbon::today();
+
+        $diasAviso = max(1, min(365, $diasAviso));
 
         if (! $detalle->fecha_fin_vigencia) {
             return 'sin_vigencia';
         }
 
-        $vencimiento = Carbon::parse($detalle->fecha_fin_vigencia)->startOfDay();
+        $vencimiento = Carbon::parse(
+            $detalle->fecha_fin_vigencia
+        )->startOfDay();
 
-        if ($vencimiento->lt($hoy->copy()->startOfDay())) {
+        $hoy = $hoy->copy()->startOfDay();
+
+        if ($vencimiento->lt($hoy)) {
             return 'vencida';
         }
 

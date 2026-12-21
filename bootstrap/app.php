@@ -1,4 +1,3 @@
-
 <?php
 
 use App\Http\Middleware\EnsureUserIsActive;
@@ -21,6 +20,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'appearance',
             'sidebar_state',
         ]);
+
+        // Comprobar la huella de contraseña en las sesiones web.
+        $middleware->authenticateSessions();
 
         $middleware->web(append: [
             HandleAppearance::class,

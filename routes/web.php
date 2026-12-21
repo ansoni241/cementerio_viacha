@@ -3,7 +3,7 @@
 use App\Http\Controllers\Admin\ContribuyenteController;
 use App\Http\Controllers\Admin\DifuntoController;
 use App\Http\Controllers\Admin\EspacioController;
-use App\Http\Controllers\Admin\FacturaTributariaController;
+// use App\Http\Controllers\Admin\FacturaTributariaController;
 use App\Http\Controllers\Admin\FormularioInstitucionalController;
 use App\Http\Controllers\Admin\OperacionController;
 use App\Http\Controllers\Admin\PagoController;
@@ -13,11 +13,11 @@ use App\Http\Controllers\Admin\TipoServicioController;
 use App\Http\Controllers\Admin\VigenciaController;
 
 use App\Http\Controllers\Admin\RoleController;
-use App\Http\Controllers\Admin\PermissionController;
+// use App\Http\Controllers\Admin\PermissionController;
 use App\Http\Controllers\Admin\ReglaVigenciaController;
+use App\Http\Controllers\Admin\ReporteController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\DashboardController;
-use App\Http\Controllers\Public\ConsultaVencimientoController;
 // use App\Http\Controllers\Public\ConsultaVencimientoController;
 use Illuminate\Support\Facades\Route;
 
@@ -30,16 +30,16 @@ use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
 
-Route::get('/consulta-vencimiento', [
-    ConsultaVencimientoController::class,
-    'index',
-])->name('consulta-vencimiento.index');
+// Route::get('/consulta-vencimiento', [
+//     ConsultaVencimientoController::class,
+//     'index',
+// ])->name('consulta-vencimiento.index');
 
-Route::post('/consulta-vencimiento', [
-    ConsultaVencimientoController::class,
-    'buscar',
-])->middleware('throttle:10,1')
-    ->name('consulta-vencimiento.buscar');
+// Route::post('/consulta-vencimiento', [
+//     ConsultaVencimientoController::class,
+//     'buscar',
+// ])->middleware('throttle:10,1')
+//     ->name('consulta-vencimiento.buscar');
 
 
 /*
@@ -59,8 +59,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Route::inertia('/dashboard', 'dashboard')
     //     ->name('dashboard');
     Route::get('/dashboard', [DashboardController::class, 'index'])
-    ->middleware('can:dashboard.view')
-    ->name('dashboard');
+        ->middleware('can:dashboard.view')
+        ->name('dashboard');
 
 
     /*
@@ -118,12 +118,23 @@ Route::middleware(['auth', 'verified'])->group(function () {
     |--------------------------------------------------------------------------
     */
 
+    Route::get('/pagos', [PagoController::class, 'index'])
+        ->middleware('can:pagos.view')
+        ->name('pagos.index');
+
     Route::post('/operaciones/{operacion}/pagos', [
         PagoController::class,
         'store',
     ])
         ->middleware('can:pagos.create')
         ->name('operaciones.pagos.store');
+
+    Route::post('/pagos/{pago}/anular', [
+        PagoController::class,
+        'anular',
+    ])
+        ->middleware('can:pagos.cancel')
+        ->name('pagos.anular');
 
     Route::get('/pagos/{pago}/recibo', [
         PagoController::class,
@@ -142,7 +153,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/vencimientos', [
         VigenciaController::class,
         'index',
-    ])->name('vencimientos.index');
+    ])
+        ->middleware('can:vencimientos.view')
+        ->name('vencimientos.index');
 
 
     /*
@@ -235,25 +248,25 @@ Route::middleware(['auth', 'verified'])->group(function () {
     | No forma parte del flujo operativo actual.
     */
 
-    Route::get('/facturas-tributarias', [
-        FacturaTributariaController::class,
-        'index',
-    ])->name('facturas-tributarias.index');
+    // Route::get('/facturas-tributarias', [
+    //     FacturaTributariaController::class,
+    //     'index',
+    // ])->name('facturas-tributarias.index');
 
-    Route::get('/facturas-tributarias/create', [
-        FacturaTributariaController::class,
-        'create',
-    ])->name('facturas-tributarias.create');
+    // Route::get('/facturas-tributarias/create', [
+    //     FacturaTributariaController::class,
+    //     'create',
+    // ])->name('facturas-tributarias.create');
 
-    Route::post('/facturas-tributarias', [
-        FacturaTributariaController::class,
-        'store',
-    ])->name('facturas-tributarias.store');
+    // Route::post('/facturas-tributarias', [
+    //     FacturaTributariaController::class,
+    //     'store',
+    // ])->name('facturas-tributarias.store');
 
-    Route::get('/facturas-tributarias/{facturaTributaria}', [
-        FacturaTributariaController::class,
-        'show',
-    ])->name('facturas-tributarias.show');
+    // Route::get('/facturas-tributarias/{facturaTributaria}', [
+    //     FacturaTributariaController::class,
+    //     'show',
+    // ])->name('facturas-tributarias.show');
 
 
     /*
@@ -430,6 +443,34 @@ Route::middleware(['auth', 'verified'])->group(function () {
         'cambiarEstado',
     ])->middleware('can:reglas-vigencia.status')
         ->name('reglas-vigencia.estado');
+
+    /*
+    |--------------------------------------------------------------------------
+    | Reportes
+    |--------------------------------------------------------------------------
+    */
+
+    Route::get('/reportes', [
+        ReporteController::class,
+        'index',
+    ])
+        ->middleware('can:reportes.view')
+        ->name('reportes.index');
+
+    Route::get('/reportes/excel', [
+        ReporteController::class,
+        'excel',
+    ])
+        ->middleware('can:reportes.view')
+        ->name('reportes.excel');
+
+    Route::get('/reportes/pdf', [
+        ReporteController::class,
+        'pdf',
+    ])
+        ->middleware('can:reportes.view')
+        ->name('reportes.pdf');
+
 
 
     // Administración de usuarios.

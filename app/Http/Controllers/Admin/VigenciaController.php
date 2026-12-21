@@ -21,22 +21,22 @@ class VigenciaController extends Controller
             'dias' => ['nullable', 'integer', 'min:1', 'max:365'],
         ]);
 
-        // Normalizar búsqueda y período de aviso.
         if (isset($filtros['buscar'])) {
             $filtros['buscar'] = trim($filtros['buscar']);
         }
 
         $dias = (int) ($filtros['dias'] ?? 30);
 
-        // Consultar los registros mediante el servicio existente.
+        // Listado sujeto a los filtros seleccionados.
         $vencimientos = $vigenciaService->listar($filtros);
 
-        // Fecha actual del servidor, normalizada al inicio del día.
+        // Estadísticas generales, independientes de la búsqueda y del estado.
+        $estadisticas = $vigenciaService->estadisticas($dias);
+
         $hoy = Carbon::today();
 
         $vencimientos->getCollection()->transform(
             function ($detalle) use ($vigenciaService, $dias, $hoy) {
-                // Determinar el estado de la vigencia.
                 $estado = $vigenciaService->estado(
                     $detalle,
                     diasAviso: $dias
@@ -47,7 +47,6 @@ class VigenciaController extends Controller
                     $estado
                 );
 
-                // Calcular los días restantes respecto al vencimiento.
                 $fechaFin = $detalle->fecha_fin_vigencia;
 
                 $diasRestantes = null;
@@ -73,6 +72,9 @@ class VigenciaController extends Controller
 
         return Inertia::render('Vencimientos/Index', [
             'vencimientos' => $vencimientos,
+
+            'estadisticas' => $estadisticas,
+
             'filtros' => [
                 'buscar' => $filtros['buscar'] ?? '',
                 'estado' => $filtros['estado'] ?? '',

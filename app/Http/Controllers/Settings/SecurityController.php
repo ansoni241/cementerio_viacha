@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\PasswordUpdateRequest;
 use App\Http\Requests\Settings\TwoFactorAuthenticationRequest;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -14,17 +15,24 @@ use Laravel\Fortify\Features;
 class SecurityController extends Controller
 {
     /**
-     * Show the user's security settings page.
+     * Mostrar la configuración de seguridad.
      */
     public function edit(TwoFactorAuthenticationRequest $request): Response
     {
         $props = [
             'canManageTwoFactor' => Features::canManageTwoFactorAuthentication(),
             'canManagePasskeys' => Features::canManagePasskeys(),
+
             'passkeys' => Features::canManagePasskeys()
                 ? $request->user()
                     ->passkeys()
-                    ->select(['id', 'name', 'credential', 'created_at', 'last_used_at'])
+                    ->select([
+                        'id',
+                        'name',
+                        'credential',
+                        'created_at',
+                        'last_used_at',
+                    ])
                     ->latest()
                     ->get()
                     ->map(fn ($passkey) => [
@@ -37,29 +45,52 @@ class SecurityController extends Controller
                     ->values()
                     ->all()
                 : [],
+
             'passwordRules' => Password::defaults()->toPasswordRulesString(),
         ];
 
         if (Features::canManageTwoFactorAuthentication()) {
             $request->ensureStateIsValid();
 
-            $props['twoFactorEnabled'] = $request->user()->hasEnabledTwoFactorAuthentication();
-            $props['requiresConfirmation'] = Features::optionEnabled(Features::twoFactorAuthentication(), 'confirm');
+            $props['twoFactorEnabled'] = $request->user()
+                ->hasEnabledTwoFactorAuthentication();
+
+            $props['requiresConfirmation'] = Features::optionEnabled(
+                Features::twoFactorAuthentication(),
+                'confirm'
+            );
         }
 
         return Inertia::render('settings/security', $props);
     }
 
     /**
-     * Update the user's password.
+     * Actualizar la contraseña.
      */
     public function update(PasswordUpdateRequest $request): RedirectResponse
     {
-        $request->user()->update([
-            'password' => $request->password,
+        // La cuenta Administrador solamente puede ser modificada por Developer.
+        abort_if(
+            $request->user()->hasRole('Administrador'),
+            403,
+            'Solamente Developer puede modificar la contraseña de la cuenta Administrador.'
+        );
+
+        $validated = $request->validated();
+
+        $user = $request->user();
+
+        $user->update([
+            'password' => $validated['password'],
         ]);
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Password updated.')]);
+        // Mantener la sesión actual e invalidar las demás sesiones.
+        Auth::logoutOtherDevices($validated['password']);
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => __('Password updated.'),
+        ]);
 
         return back();
     }
